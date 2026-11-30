@@ -13,33 +13,13 @@
 - Static fallback if Firebase configuration is missing.
 - JavaScript syntax/build tests and Firestore Emulator authorization tests in GitHub Actions.
 
-## 1. Configure Firebase
+## Free-plan deployment
 
-1. Create a Firebase project, register a Web App.
-2. Enable **Authentication → Email/Password**. Add the website's Vercel hostname in Authentication → Settings → Authorized domains.
-3. Create **Firestore Database** and **Cloud Storage**. Check that your Firebase plan supports Storage and Cloud Functions before provisioning; paid usage/billing may be required.
-4. In **Vercel → Project → Settings → Environment Variables**, enter:
-   - `FIREBASE_API_KEY`
-   - `FIREBASE_AUTH_DOMAIN`
-   - `FIREBASE_PROJECT_ID`
-   - `FIREBASE_STORAGE_BUCKET`
-   - `FIREBASE_MESSAGING_SENDER_ID`
-   - `FIREBASE_APP_ID`
-   All six values are from Firebase Project Settings → Your apps → Web App. These values are not service-account secrets.
-5. For secure website inbox, create a Firebase App Check **reCAPTCHA v3** provider for the Web App. Register the deployed domain, obtain its public site key and set `FIREBASE_APPCHECK_SITE_KEY` in Vercel. **Enforce App Check for Cloud Functions**, and consider enforcing it for Firestore and Storage once testing is complete. The studio inbox button is hidden until this key is configured.
-6. Redeploy Vercel. Build script `scripts/build.mjs` generates `dist/firebase-config.js` from environment variables. No private key or password goes into the browser bundle.
+Use Firebase Spark with Email/Password Authentication and a default Firestore database. Add the Vercel hostname to authorized domains. Deploy the repository's Firestore rules before connecting the artist. The new image uploader uses Cloudinary. Firebase Storage and Cloud Functions are optional legacy components and are unnecessary for this configuration.
 
-## 2. Firebase rules & Cloud Function
+Set the Firebase Web App values listed in .env.example in Vercel. The Storage bucket field is optional. Set CLOUDINARY_URL as a sensitive server-side variable in the intended environments and redeploy. Never put this credential in firebase-config.js. Keep FIREBASE_APPCHECK_SITE_KEY unset for the WhatsApp/email-only configuration.
 
-From a machine with Firebase CLI:
-```bash
-npm install -g firebase-tools
-firebase login
-firebase use --add
-cd functions && npm install && cd ..
-firebase deploy --only firestore:rules,storage,functions
-```
-The deployment references `firebase.json`, `firestore.rules`, `storage.rules` and `functions/index.js`. **Review and emulator-test the rules first.** Set up Firestore TTL on `enquiryRateLimits.expiresAt` to clean the hourly limit records. If TTL is not enabled the records remain until removed manually.
+The artist selects a JPEG, PNG or WebP up to 25 MiB. The browser creates a copy at most 2048 pixels on the long edge and 1 MiB, preserving proportions. The server verifies the Firebase token and the artist's Firestore access before issuing a signed upload. Listing cards request smaller versions. Uploaded images have shareable delivery URLs. Draft document visibility controls listing on the site. Removing or replacing a Cloudinary image reference does not remove the asset from the Cloudinary media library. Review unused assets there before deleting them.
 
 ## 3. Create the approved artist account
 
@@ -68,7 +48,7 @@ This runs static regression tests and builds `dist/`. For a complete end-to-end 
 
 1. Unapproved signed-in user cannot access `artworks` drafts, admin records, settings writes or uploads.
 2. Signed-out visitor can read only published art; unpublished art never appears in the gallery.
-3. Approved artist can upload a JPEG, PNG and WebP under 10MB, and rejects other MIME types/oversized files.
+3. Approved artist can upload a JPEG, PNG and WebP up to 25 MiB, and rejects other MIME types/oversized files.
 4. Gallery filters, lightbox/share deep links, featured artwork and category ordering work on desktop and mobile.
 5. Website enquiries create records only with valid App Check tokens; invalid input and spam are rejected.
 6. Artist can read and update enquiry status; visitor cannot read enquiries.
@@ -78,7 +58,7 @@ This runs static regression tests and builds `dist/`. For a complete end-to-end 
 ## Operational notes
 
 - The `published` switch controls catalogue visibility. If `catalogueLive` is false and there are no published records, the old static gallery is retained.
-- Cloud Functions automatically remove storage images when their artwork is deleted or its image is replaced, for files uploaded through this dashboard. Original static assets and manually entered external image URLs are not deleted. Verify the cleanup triggers are deployed with the other functions.
+- Cloud Functions automatically remove storage images when their artwork is deleted or its image is replaced, for files uploaded through this dashboard. Original static assets and manually entered external image URLs are not deleted. Those triggers apply only to legacy Firebase Storage paths.
 - Set Firebase billing alerts and enable backups / periodic exports. Firebase budget alerts do not automatically cap spending.
 - Firebase Web App configuration is safe to expose; service-account keys and private tokens are **not**.
 - No Firebase project, privileged artist identity, actual email delivery or hosted production release is generated automatically by these source-code changes.

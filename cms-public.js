@@ -1,3 +1,4 @@
+import { setGalleryImage } from "./artwork-images.js";
 import { db } from "./firebase-client.js";
 import { collection, doc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 const gallery=document.querySelector("#collect .gallery");
@@ -27,7 +28,7 @@ function renderGallery(){
   const card=el("article","card");card.dataset.category=category;
   const imageBtn=el("button","art-open");imageBtn.type="button";imageBtn.dataset.cmsId=w.id;
   imageBtn.setAttribute("aria-label","View "+w.title);
-  const img=el("img");img.src=w.imageUrl;img.alt=w.altText||w.title;img.loading="lazy";
+  const img=el("img");setGalleryImage(img,w.imageUrl);img.alt=w.altText||w.title;img.loading="lazy";
   imageBtn.append(img);
   card.append(imageBtn,el("div","label",category.toUpperCase()),el("h3","art-title",w.title),
    el("p","art-note",[w.year,w.medium,w.price?fmt.format(w.price):"Price on enquiry",w.status==="sold"?"Sold":w.status==="reserved"?"Reserved":null].filter(Boolean).join(" · ")));

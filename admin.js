@@ -1,7 +1,7 @@
-import { auth, db, storage } from "./firebase-client.js";
+import { auth, db } from "./firebase-client.js";
 import { onAuthStateChanged, signInWithEmailAndPassword, signOut } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import { collection, doc, getDoc, onSnapshot, setDoc, deleteDoc, updateDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import { ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import { prepareArtwork, uploadArtwork, setGalleryImage } from "./artwork-images.js";
 const $=s=>document.querySelector(s), login=$("#login"), app=$("#app"), setup=$("#setup");
 const loginStatus=$("#login-status"), saveStatus=$("#save-status"), editor=$("#editor");
 const text=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value??"";if(cls)e.className=cls;return e};
@@ -9,7 +9,7 @@ let user=null,artworks=[],enquiries=[],stopArt=null,stopEnq=null,stopSettings=nu
 let currentSettings={};
 function resetListeners(){stopArt?.();stopEnq?.();stopSettings?.();stopArt=stopEnq=stopSettings=null}
 function errorMessage(e){return (e?.message||String(e)).replace(/^Firebase:\s*/,"")}
-if(!auth||!db||!storage){setup.hidden=false;login.hidden=true}
+if(!auth||!db){setup.hidden=false;login.hidden=true}
 else {
  onAuthStateChanged(auth,async u=>{
   resetListeners();user=null;app.hidden=true;login.hidden=false;$("#logout").hidden=true;
@@ -53,7 +53,7 @@ function renderArtworks(){
  if(!shown.length){list.append(text("p","No artworks match. Add a painting to get started."));return}
  shown.forEach(w=>{
   const item=text("article","","item");
-  if(w.imageUrl){const img=document.createElement("img");img.src=w.imageUrl;img.alt=w.altText||w.title;img.loading="lazy";item.append(img)}
+  if(w.imageUrl){const img=document.createElement("img");setGalleryImage(img,w.imageUrl);img.alt=w.altText||w.title;img.loading="lazy";item.append(img)}
   const info=text("div","","info");info.append(text("h3",w.title),text("p",[w.category,w.status,w.published?"Published":"Draft",w.price!=null?"₦"+Number(w.price).toLocaleString("en-NG"):""].filter(Boolean).join(" · ")));item.append(info);
   const actions=text("div","","buttons");
   const edit=text("button","Edit");edit.addEventListener("click",()=>openEditor(w));actions.append(edit);
@@ -78,27 +78,31 @@ function openEditor(w){
  $("#art-published").checked=Boolean(w?.published);
  editor.showModal();
 }
+editor.addEventListener("cancel",e=>{if($("#save").disabled)e.preventDefault()});
 $("#new").addEventListener("click",()=>openEditor(null));
 $("#close-editor").addEventListener("click",()=>editor.close());
 $("#cancel").addEventListener("click",()=>editor.close());
 $("#artwork-form").addEventListener("submit",async e=>{
  e.preventDefault();if(!user)return;
- const button=$("#save");button.disabled=true;saveStatus.textContent="Saving...";
+ const button=$("#save");if(button.disabled)return;button.disabled=true;editor.querySelectorAll("input,select,textarea,#cancel,#close-editor").forEach(el=>el.disabled=true);saveStatus.textContent="Saving...";
  try{
   const id=$("#art-id").value||crypto.randomUUID();
   const file=$("#art-file").files[0];let imageUrl=$("#art-image").value.trim(),imagePath=artworks.find(w=>w.id===id)?.imagePath||"";
   if(file){
-   if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>10*1024*1024)throw new Error("Use a JPEG, PNG or WebP image under 10 MB.");
-   const ext={"image/jpeg":"jpg","image/png":"png","image/webp":"webp"}[file.type];
-   imagePath="artworks/"+user.uid+"/"+crypto.randomUUID()+"."+ext;
-   saveStatus.textContent="Uploading image...";
-   const destination=ref(storage,imagePath);
-   await uploadBytes(destination,file,{contentType:file.type});
-   imageUrl=await getDownloadURL(destination);
+   saveStatus.textContent="Resizing photo…";
+   const optimized=await prepareArtwork(file);
+   saveStatus.textContent="Uploading optimized photo ("+Math.ceil(optimized.size/1024)+" KB)…";
+   imageUrl=await uploadArtwork(optimized,user);
+   $("#art-image").value=imageUrl;
+   $("#art-file").value="";
+   imagePath="";
+
   }
   if(!imageUrl)throw new Error("Upload an artwork image or provide its URL.");
   if(!/^https:\/\//i.test(imageUrl)&&!imageUrl.startsWith("assets/"))throw new Error("Use an HTTPS image URL or an existing assets/ path.");
+  $("#art-id").value=id;
   const existing=artworks.find(w=>w.id===id);
+  if(existing?.imageUrl!==imageUrl)imagePath="";
   const data={
    title:$("#art-title").value.trim(),year:Number($("#art-year").value)||null,
    medium:$("#art-medium").value.trim(),dimensions:$("#art-dimensions").value.trim(),
@@ -112,7 +116,7 @@ $("#artwork-form").addEventListener("submit",async e=>{
   await setDoc(doc(db,"artworks",id),data,{merge:true});
   editor.close();
  }catch(err){saveStatus.textContent=errorMessage(err)}
- finally{button.disabled=false}
+ finally{button.disabled=false;editor.querySelectorAll("input,select,textarea,#cancel,#close-editor").forEach(el=>el.disabled=false)}
 });
 function renderEnquiries(){
  $("#leads").textContent=enquiries.length;

@@ -2,12 +2,12 @@ import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 const root=resolve(import.meta.dirname,".."),dist=resolve(root,"dist");
 rmSync(dist,{recursive:true,force:true});mkdirSync(dist,{recursive:true});
-for(const name of ["index.html","admin.html","privacy.html","robots.txt","sitemap.xml","style.css","admin.css","app.js","admin.js","cms-public.js","cms-enquiry.js","firebase-client.js"]){
+for(const name of ["index.html","admin.html","privacy.html","robots.txt","sitemap.xml","style.css","admin.css","app.js","admin.js","cms-public.js","artwork-images.js","cms-enquiry.js","firebase-client.js"]){
  if(!existsSync(resolve(root,name)))throw new Error("Missing public file: "+name);
  cpSync(resolve(root,name),resolve(dist,name));
 }
 if(existsSync(resolve(root,"assets")))cpSync(resolve(root,"assets"),resolve(dist,"assets"),{recursive:true});
-const names=["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_STORAGE_BUCKET","FIREBASE_MESSAGING_SENDER_ID","FIREBASE_APP_ID"];
+const names=["FIREBASE_API_KEY","FIREBASE_AUTH_DOMAIN","FIREBASE_PROJECT_ID","FIREBASE_MESSAGING_SENDER_ID","FIREBASE_APP_ID"];
 const config={
  apiKey:process.env.FIREBASE_API_KEY||"",
  authDomain:process.env.FIREBASE_AUTH_DOMAIN||"",
