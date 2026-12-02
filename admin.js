@@ -9,6 +9,23 @@ let user=null,artworks=[],enquiries=[],stopArt=null,stopEnq=null,stopSettings=nu
 let currentSettings={};
 function resetListeners(){stopArt?.();stopEnq?.();stopSettings?.();stopArt=stopEnq=stopSettings=null}
 function errorMessage(e){return (e?.message||String(e)).replace(/^Firebase:\s*/,"")}
+const passwordField=$("#password"),passwordToggle=$("#password-toggle"),loginSubmit=$("#login-submit");
+function setPasswordVisible(visible){
+ passwordField.type=visible?"text":"password";
+ passwordToggle.setAttribute("aria-pressed",String(visible));
+ passwordToggle.setAttribute("aria-label",visible?"Hide password":"Show password");
+}
+passwordToggle.addEventListener("click",()=>setPasswordVisible(passwordField.type==="password"));
+function loginMessage(message,state="error"){loginStatus.textContent=message;loginStatus.dataset.state=state}
+function friendlyLoginError(err){
+ switch(err?.code){
+  case "auth/invalid-credential":case "auth/wrong-password":case "auth/user-not-found":return "Incorrect email or password. Please try again.";
+  case "auth/too-many-requests":return "Too many attempts. Please try again later.";
+  case "auth/network-request-failed":return "Network unavailable. Check your connection and try again.";
+  case "auth/user-disabled":return "This account is disabled. Contact the studio administrator.";
+  default:return "Unable to sign in. Please try again.";
+ }
+}
 if(!auth||!db){setup.hidden=false;login.hidden=true}
 else {
  onAuthStateChanged(auth,async u=>{
@@ -16,8 +33,8 @@ else {
   if(!u)return;
   try {
    const admin=await getDoc(doc(db,"admins",u.uid));
-   if(!admin.exists()){loginStatus.textContent="This account is not approved for studio access.";await signOut(auth);return}
-   user=u;login.hidden=true;app.hidden=false;$("#logout").hidden=false;loginStatus.textContent="";
+   if(!admin.exists()){loginMessage("This account is not approved for studio access.");await signOut(auth);return}
+   user=u;passwordField.value="";setPasswordVisible(false);login.hidden=true;app.hidden=false;$("#logout").hidden=false;loginStatus.textContent="";
    stopArt=onSnapshot(collection(db,"artworks"),snap=>{
      artworks=snap.docs.map(d=>({id:d.id,...d.data()}));
      artworks.sort((a,b)=>(Number(a.sortOrder)||0)-(Number(b.sortOrder)||0));
@@ -35,12 +52,14 @@ else {
    stopEnq=onSnapshot(collection(db,"enquiries"),snap=>{
     enquiries=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));renderEnquiries();
    },e=>{$("#enquiry-list").textContent="Unable to load enquiries: "+errorMessage(e)});
-  }catch(e){loginStatus.textContent="Access verification failed: "+errorMessage(e);await signOut(auth)}
+  }catch(e){loginMessage("Access verification failed. Please try again.");await signOut(auth)}
  });
  $("#login-form").addEventListener("submit",async e=>{
-   e.preventDefault();loginStatus.textContent="Signing in...";
-   try{await signInWithEmailAndPassword(auth,$("#email").value.trim(),$("#password").value)}
-   catch(err){loginStatus.textContent=errorMessage(err)}
+   e.preventDefault();if(loginSubmit.disabled)return;
+   loginSubmit.disabled=true;loginSubmit.setAttribute("aria-busy","true");loginMessage("Signing in…","pending");
+   try{await signInWithEmailAndPassword(auth,$("#email").value.trim(),passwordField.value)}
+   catch(err){loginMessage(friendlyLoginError(err))}
+   finally{loginSubmit.disabled=false;loginSubmit.removeAttribute("aria-busy")}
  });
  $("#logout").addEventListener("click",()=>signOut(auth));
 }
